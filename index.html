@@ -95,6 +95,12 @@
     cursor: pointer;
   }
   button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: 0.4; cursor: default; filter: none; }
+  .buttons { display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
+  #right { background: #2e8b57; }
+  #wrong { background: #c0392b; }
+  #next  { background: var(--muted); }
+  #restart { display: none; }
   .status { font-size: 0.85rem; color: var(--muted); }
 </style>
 </head>
@@ -107,7 +113,7 @@
     <div class="face front">
       <div class="label" id="frontLabel"></div>
       <div class="text" id="frontText"></div>
-      <div class="hint">Klicka för att vända</div>
+      <div class="hint" id="hint">Klicka för att vända</div>
     </div>
     <div class="face back">
       <div class="label" id="backLabel"></div>
@@ -116,7 +122,12 @@
   </div>
 </div>
 
-<button id="next">Nytt kort</button>
+<div class="buttons" id="buttons">
+  <button id="wrong">Fel</button>
+  <button id="right">Rätt</button>
+  <button id="next">Hoppa över</button>
+</div>
+<button id="restart">Börja om</button>
 <div class="status" id="status"></div>
 
 <script>
@@ -196,7 +207,7 @@ const CARDS = [
   ["Grafer", "Kruskals algoritm", "Lägg till den lättaste kanten som inte\nbildar en cykel, tills du har n − 1 kanter"],
   ["Grafer", "Isomorfa grafer", "Det finns en bijektion mellan noderna\nsom bevarar grannskap"],
   ["Grafer", "Inordning, preordning, postordning", "Inordning: V – rot – H\nPreordning: rot – V – H\nPostordning: V – H – rot"],
-  // ["Grafer", "BFS jämfört med DFS", "BFS: nivå för nivå, kö, hittar kortaste vägen\nDFS: djupet först, stack eller rekursion"],
+  ["Grafer", "BFS jämfört med DFS", "BFS: nivå för nivå, kö, hittar kortaste vägen\nDFS: djupet först, stack eller rekursion"],
 
   // --- Logik ---
   ["Logik", "De Morgans lagar i logik", "¬(p ∨ q) ⇔ ¬p ∧ ¬q\n¬(p ∧ q) ⇔ ¬p ∨ ¬q"],
@@ -210,7 +221,7 @@ const CARDS = [
   ["Logik", "DNF ur en värdetabell", "En minterm per rad med f = 1.\nVariabler som är 0 på raden negeras"],
   ["Logik", "KNF ur en värdetabell", "En maxterm per rad med f = 0.\nVariabler som är 1 på raden negeras"],
   ["Logik", "Antal booleska funktioner\nav n variabler", "2^(2ⁿ)"],
-  // ["Logik", "Funktionellt fullständiga grindar", "NAND ensam, eller NOR ensam"],
+  ["Logik", "Funktionellt fullständiga grindar", "NAND ensam, eller NOR ensam"],
   ["Logik", "¬∀x P(x) och ¬∃x P(x)", "∃x ¬P(x)\n∀x ¬P(x)"],
   ["Logik", "\"Alla S är F\" och \"Någon S är F\"", "∀x (S(x) → F(x))\n∃x (S(x) ∧ F(x))"],
   ["Logik", "Får ∀ och ∃ byta plats?", "Nej.\n∃y∀x ⇒ ∀x∃y, men inte tvärtom"],
@@ -248,12 +259,20 @@ const frontLabel = document.getElementById("frontLabel");
 const frontText = document.getElementById("frontText");
 const backLabel = document.getElementById("backLabel");
 const backText = document.getElementById("backText");
+const hint = document.getElementById("hint");
 const status = document.getElementById("status");
+const buttons = document.getElementById("buttons");
+const restartBtn = document.getElementById("restart");
 
-// Blanda leken och gå igenom den i tur och ordning, så att inget kort
-// kommer igen förrän alla har visats. Sedan blandas leken på nytt.
-let order = [];
+// queue: index till kort som ännu inte markerats rätt.
+// round: blandad kopia av kön som gås igenom kort för kort.
+// När omgången är slut blandas det som finns kvar i kön till en ny omgång.
+let queue = [];
+let round = [];
 let pos = 0;
+let roundNo = 0;
+let current = null;
+let done = false;
 
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
@@ -263,50 +282,91 @@ function shuffle(arr) {
   return arr;
 }
 
-function newRound(lastShown) {
-  order = shuffle(CARDS.map((_, i) => i));
-  // Undvik att samma kort visas två gånger i rad över rundgränsen.
-  if (order.length > 1 && order[0] === lastShown) {
-    [order[0], order[1]] = [order[1], order[0]];
+function startRound() {
+  round = shuffle([...queue]);
+  // Undvik att samma kort visas två gånger i rad över omgångsgränsen.
+  if (round.length > 1 && round[0] === current) {
+    [round[0], round[1]] = [round[1], round[0]];
   }
   pos = 0;
+  roundNo++;
 }
 
-function showNext() {
-  if (pos >= order.length) newRound(order[order.length - 1]);
-  const [chapter, front, back] = CARDS[order[pos]];
-  pos++;
-
+function resetFlip() {
   // Vänd tillbaka till framsidan utan animation, så att baksidan
   // på nästa kort inte syns under vändningen.
   inner.classList.add("no-anim");
   card.classList.remove("flipped");
   void inner.offsetWidth;          // tvinga omritning innan animationen slås på igen
   inner.classList.remove("no-anim");
+}
 
+function advance() {
+  resetFlip();
+  if (queue.length === 0) { showDone(); return; }
+  if (pos >= round.length) startRound();
+
+  current = round[pos++];
+  const [chapter, front, back] = CARDS[current];
   frontLabel.textContent = chapter;
   backLabel.textContent = chapter;
   frontText.textContent = front;
   backText.textContent = back;
-  status.textContent = `Kort ${pos} av ${order.length} i denna omgång`;
+  status.textContent =
+    `Omgång ${roundNo} · kort ${pos} av ${round.length} · ${queue.length} av ${CARDS.length} kvar i kön`;
+}
+
+function mark(correct) {
+  if (done || current === null) return;
+  if (correct) queue = queue.filter(i => i !== current);
+  advance();
+}
+
+function showDone() {
+  done = true;
+  current = null;
+  frontLabel.textContent = "";
+  frontText.textContent = `Klart! Alla ${CARDS.length} kort markerade som rätt på ${roundNo} omgångar.`;
+  hint.style.display = "none";
+  status.textContent = "";
+  buttons.style.display = "none";
+  restartBtn.style.display = "inline-block";
+}
+
+function restart() {
+  queue = CARDS.map((_, i) => i);
+  round = [];
+  pos = 0;
+  roundNo = 0;
+  current = null;
+  done = false;
+  hint.style.display = "";
+  buttons.style.display = "";
+  restartBtn.style.display = "none";
+  advance();
 }
 
 function flip() {
-  card.classList.toggle("flipped");
+  if (!done) card.classList.toggle("flipped");
 }
 
 card.addEventListener("click", flip);
-document.getElementById("next").addEventListener("click", showNext);
+document.getElementById("right").addEventListener("click", () => mark(true));
+document.getElementById("wrong").addEventListener("click", () => mark(false));
+document.getElementById("next").addEventListener("click", () => mark(false));
+restartBtn.addEventListener("click", restart);
 
-// Tangentbord: mellanslag vänder, Enter eller högerpil ger nytt kort.
+// Tangentbord: mellanslag vänder, R = rätt, F = fel, högerpil = hoppa över.
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "BUTTON") return;   // knappen hanterar sina egna tangenter
-  if (e.key === " ") { e.preventDefault(); flip(); }
-  else if (e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); showNext(); }
+  if (e.target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); flip(); }
+  else if (k === "r") mark(true);
+  else if (k === "f") mark(false);
+  else if (k === "arrowright") mark(false);
 });
 
-newRound(-1);
-showNext();
+restart();
 </script>
 </body>
 </html>
