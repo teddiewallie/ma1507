@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diskret matematik – flashkort</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --back: #eef4ff;
+    --text: #1d2330;
+    --muted: #6b7280;
+    --accent: #1f4e9c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181e;
+      --card: #222731;
+      --back: #1f2a3d;
+      --text: #e6e8ec;
+      --muted: #9aa1ad;
+      --accent: #7aa7ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+    padding: 1.5rem;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--muted); }
+
+  .card {
+    width: min(640px, 100%);
+    perspective: 1200px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .inner {
+    display: grid;              /* båda sidorna i samma cell => kortet får höjden av den största */
+    transition: transform 0.45s ease;
+    transform-style: preserve-3d;
+  }
+  .card.flipped .inner { transform: rotateY(180deg); }
+  .inner.no-anim { transition: none; }
+
+  .face {
+    grid-area: 1 / 1;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 2rem 1.75rem;
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.12);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    text-align: center;
+  }
+  .back { background: var(--back); transform: rotateY(180deg); }
+
+  .label {
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .text {
+    font-size: 1.35rem;
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+  .hint { font-size: 0.8rem; color: var(--muted); }
+
+  button {
+    font: inherit;
+    font-size: 1rem;
+    padding: 0.7rem 1.6rem;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  .status { font-size: 0.85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<h1>Diskret matematik – flashkort</h1>
+
+<div class="card" id="card" role="button" tabindex="0" aria-label="Vänd kortet">
+  <div class="inner" id="inner">
+    <div class="face front">
+      <div class="label" id="frontLabel"></div>
+      <div class="text" id="frontText"></div>
+      <div class="hint">Klicka för att vända</div>
+    </div>
+    <div class="face back">
+      <div class="label" id="backLabel"></div>
+      <div class="text" id="backText"></div>
+    </div>
+  </div>
+</div>
+
+<button id="next">Nytt kort</button>
+<div class="status" id="status"></div>
+
+<script>
+// [kapitel, framsida, baksida]
+const CARDS = [
+  // --- Mängdlära ---
+  ["Mängdlära", "De Morgans lagar för mängder", "(A ∪ B)ᶜ = Aᶜ ∩ Bᶜ\n(A ∩ B)ᶜ = Aᶜ ∪ Bᶜ"],
+  ["Mängdlära", "Distributiva lagarna för mängder", "A ∪ (B ∩ C) = (A ∪ B) ∩ (A ∪ C)\nA ∩ (B ∪ C) = (A ∩ B) ∪ (A ∩ C)"],
+  ["Mängdlära", "|A ∪ B| = ?", "|A| + |B| − |A ∩ B|"],
+  ["Mängdlära", "|A ∪ B ∪ C| = ?", "|A| + |B| + |C|\n− |A ∩ B| − |A ∩ C| − |B ∩ C|\n+ |A ∩ B ∩ C|"],
+  ["Mängdlära", "|𝒫(A)| om |A| = n", "2ⁿ"],
+  ["Mängdlära", "|A × B|", "|A| · |B|"],
+  ["Mängdlära", "Absorptionslagarna", "A ∪ (A ∩ B) = A\nA ∩ (A ∪ B) = A"],
+  ["Mängdlära", "Dualitetsprincipen", "Byt ∪ ↔ ∩ och ∅ ↔ 𝒰,\nså gäller lagen fortfarande"],
+  ["Mängdlära", "A ∖ B uttryckt med snitt", "A ∩ Bᶜ"],
+  ["Mängdlära", "Hur visar man att A = B?", "Visa A ⊆ B och B ⊆ A"],
+  ["Mängdlära", "A = {1, 2, {1,3}}\nÄr {1,3} ⊆ A?", "Nej, 3 ∉ A.\nDäremot gäller {1,3} ∈ A"],
+  ["Mängdlära", "Uppräkneligt oändlig mängd", "Det finns en bijektion till ℕ"],
+  ["Mängdlära", "Är ℚ uppräknelig? Är ℝ?", "ℚ: ja (sicksack genom tabellen p/q)\nℝ: nej (Cantors diagonalbevis)"],
+
+  // --- Aritmetik ---
+  ["Aritmetik", "Divisionsalgoritmen", "p = qd + r, där 0 ≤ r < |d|"],
+  ["Aritmetik", "−34 delat med 6:\nkvot och rest?", "q = −6, r = 2\n(resten är aldrig negativ)"],
+  ["Aritmetik", "Primtal", "Heltal > 1 vars enda positiva delare\när 1 och talet självt"],
+  ["Aritmetik", "Aritmetikens fundamentalsats", "Varje heltal > 1 är en produkt av primtal\npå exakt ett sätt (bortsett från ordning)"],
+  ["Aritmetik", "Euklides lemma", "p primtal och p | ab ⇒ p | a eller p | b"],
+  ["Aritmetik", "gcd(m,n) · lcm(m,n) = ?", "m · n"],
+  ["Aritmetik", "Euklides algoritm:\nvar finns gcd?", "Sista resten som inte är noll"],
+  ["Aritmetik", "Bézouts identitet", "gcd(a,b) = ax + by\nför några heltal x, y"],
+  ["Aritmetik", "När är ax + by = c lösbar?", "När gcd(a,b) | c"],
+  ["Aritmetik", "Allmän lösning till ax + by = c\n(d = gcd(a,b))", "x = x₀ + (b/d)k\ny = y₀ − (a/d)k"],
+  ["Aritmetik", "När har a en invers mod n?", "När gcd(a,n) = 1"],
+  ["Aritmetik", "Antal lösningar till\nax ≡ b (mod n)", "d = gcd(a,n)\n0 lösningar om d ∤ b, annars d stycken"],
+  ["Aritmetik", "När finns nolldelare i ℤₙ?", "När n är sammansatt"],
+  ["Aritmetik", "Antal positiva delare till\np₁^a₁ · p₂^a₂ ⋯ pₖ^aₖ", "(a₁+1)(a₂+1)⋯(aₖ+1)"],
+  ["Aritmetik", "Binärt till hexadecimalt", "Gruppera 4 bitar från höger\n(3 bitar för oktalt)"],
+
+  // --- Rekursion och induktion ---
+  ["Rekursion och induktion", "En rekursiv definitions två delar", "Basfall och rekursiv del\n(som måste leda till basfallet)"],
+  ["Rekursion och induktion", "Induktionsprincipen", "Visa P(n₀).\nAnta P(p) och visa P(p+1).\nDå gäller P(n) för alla n ≥ n₀"],
+  ["Rekursion och induktion", "1 + 2 + ⋯ + n", "n(n+1)/2"],
+  ["Rekursion och induktion", "Aritmetisk summa", "(första + sista)/2 · antal termer"],
+  ["Rekursion och induktion", "Geometrisk summa\na + ak + ⋯ + akⁿ⁻¹", "a(kⁿ − 1)/(k − 1)"],
+  ["Rekursion och induktion", "Tom summa och tom produkt", "0 respektive 1"],
+  ["Rekursion och induktion", "Induktion för en tvåstegsrekursion:\nhur många basfall?", "Två"],
+  ["Rekursion och induktion", "Lösning till aₙ = c₁aₙ₋₁ + c₂aₙ₋₂\n(komplement)", "Lös r² = c₁r + c₂\nOlika rötter: Ar₁ⁿ + Br₂ⁿ\nDubbelrot: (A + Bn)rⁿ"],
+
+  // --- Kombinatorik och sannolikhet ---
+  ["Kombinatorik och sannolikhet", "P(A) vid likformig fördelning", "gynnsamma / möjliga"],
+  ["Kombinatorik och sannolikhet", "P(A ∪ B)", "P(A) + P(B) − P(A ∩ B)"],
+  ["Kombinatorik och sannolikhet", "P(A ∩ B) om A och B är oberoende", "P(A) · P(B)"],
+  ["Kombinatorik och sannolikhet", "P(A | B)", "P(A ∩ B) / P(B)"],
+  ["Kombinatorik och sannolikhet", "Välj k av n:\nordnat, utan upprepning", "n! / (n−k)!"],
+  ["Kombinatorik och sannolikhet", "Välj k av n:\noordnat, utan upprepning", "C(n,k) = n! / (k!(n−k)!)"],
+  ["Kombinatorik och sannolikhet", "Välj k av n:\nordnat, med upprepning", "nᵏ"],
+  ["Kombinatorik och sannolikhet", "Välj k av n:\noordnat, med upprepning", "C(n+k−1, k)"],
+  ["Kombinatorik och sannolikhet", "Antal ordningar av n objekt med\nk₁, …, kₘ av varje slag", "n! / (k₁! ⋯ kₘ!)"],
+  ["Kombinatorik och sannolikhet", "Pascals rekursion", "C(n,k) = C(n−1,k−1) + C(n−1,k)"],
+  ["Kombinatorik och sannolikhet", "Binomialsatsen", "(x+y)ⁿ = Σₖ C(n,k) xᵏ yⁿ⁻ᵏ"],
+  ["Kombinatorik och sannolikhet", "Postfacksprincipen (generaliserad)", "m brev i n fack ⇒ något fack\nhar minst ⌈m/n⌉ brev"],
+  ["Kombinatorik och sannolikhet", "n identiska kakor till k personer", "C(n+k−1, k−1)"],
+  ["Kombinatorik och sannolikhet", "S(n,k), Stirlingtal av andra ordningen", "Antal sätt att dela n olika föremål\ni k icke-tomma högar"],
+  ["Kombinatorik och sannolikhet", "Rekursion för S(n,k)", "S(n,k) = S(n−1,k−1) + k · S(n−1,k)"],
+  ["Kombinatorik och sannolikhet", "Antal surjektioner från en\nm-mängd till en n-mängd", "n! · S(m,n)"],
+  ["Kombinatorik och sannolikhet", "\"Minst en\": bästa strategin?", "Räkna komplementet:\n1 − P(ingen)"],
+
+  // --- Grafer ---
+  ["Grafer", "Handskakningslemmat", "Σ deg(v) = 2|E|\n⇒ antalet noder med udda grad är jämnt"],
+  ["Grafer", "Antal kanter i Kₙ", "n(n−1)/2"],
+  ["Grafer", "Antal kanter i Kₘ,ₙ", "m · n"],
+  ["Grafer", "Väg, stig, krets, cykel", "Väg: ingen kant upprepas\nStig: ingen nod upprepas\nKrets: sluten väg\nCykel: sluten stig"],
+  ["Grafer", "Villkor för eulerkrets", "Sammanhängande och\nalla noder har jämn grad"],
+  ["Grafer", "Villkor för eulerväg", "Sammanhängande och\n0 eller 2 noder med udda grad"],
+  ["Grafer", "Euler jämfört med Hamilton", "Euler: varje kant en gång (lätt att avgöra)\nHamilton: varje nod en gång (svårt att avgöra)"],
+  ["Grafer", "Villkor för att en graf är bipartit", "Den saknar cykler av udda längd"],
+  ["Grafer", "Träd", "Sammanhängande graf utan cykler\n|E| = |V| − 1"],
+  ["Grafer", "Kruskals algoritm", "Lägg till den lättaste kanten som inte\nbildar en cykel, tills du har n − 1 kanter"],
+  ["Grafer", "Isomorfa grafer", "Det finns en bijektion mellan noderna\nsom bevarar grannskap"],
+  ["Grafer", "Inordning, preordning, postordning", "Inordning: V – rot – H\nPreordning: rot – V – H\nPostordning: V – H – rot"],
+  ["Grafer", "BFS jämfört med DFS", "BFS: nivå för nivå, kö, hittar kortaste vägen\nDFS: djupet först, stack eller rekursion"],
+
+  // --- Logik ---
+  ["Logik", "De Morgans lagar i logik", "¬(p ∨ q) ⇔ ¬p ∧ ¬q\n¬(p ∧ q) ⇔ ¬p ∨ ¬q"],
+  ["Logik", "Distributiva lagarna i logik", "p ∧ (q ∨ r) ⇔ (p ∧ q) ∨ (p ∧ r)\np ∨ (q ∧ r) ⇔ (p ∨ q) ∧ (p ∨ r)"],
+  ["Logik", "När är p → q falsk?", "Endast när p är sann och q falsk"],
+  ["Logik", "p → q utan pil", "¬p ∨ q"],
+  ["Logik", "Kontrapositionen till p → q", "¬q → ¬p\n(ekvivalent med p → q)"],
+  ["Logik", "¬(p → q)", "p ∧ ¬q"],
+  ["Logik", "p ↔ q", "(p → q) ∧ (q → p)"],
+  ["Logik", "Tautologi, kontradiktion, satisfierbar", "Alltid sann\nAlltid falsk\nSann för någon tilldelning"],
+  ["Logik", "DNF ur en värdetabell", "En minterm per rad med f = 1.\nVariabler som är 0 på raden negeras"],
+  ["Logik", "KNF ur en värdetabell", "En maxterm per rad med f = 0.\nVariabler som är 1 på raden negeras"],
+  ["Logik", "Antal booleska funktioner\nav n variabler", "2^(2ⁿ)"],
+  ["Logik", "Funktionellt fullständiga grindar", "NAND ensam, eller NOR ensam"],
+  ["Logik", "¬∀x P(x) och ¬∃x P(x)", "∃x ¬P(x)\n∀x ¬P(x)"],
+  ["Logik", "\"Alla S är F\" och \"Någon S är F\"", "∀x (S(x) → F(x))\n∃x (S(x) ∧ F(x))"],
+  ["Logik", "Får ∀ och ∃ byta plats?", "Nej.\n∃y∀x ⇒ ∀x∃y, men inte tvärtom"],
+  ["Logik", "Modus ponens och modus tollens", "((p → q) ∧ p) → q\n((p → q) ∧ ¬q) → ¬p"],
+
+  // --- Relationer och funktioner ---
+  ["Relationer och funktioner", "Reflexiv relation", "∀x: xRx\n(ögla på varje nod)"],
+  ["Relationer och funktioner", "Symmetrisk relation", "xRy → yRx"],
+  ["Relationer och funktioner", "Antisymmetrisk relation", "xRy ∧ yRx → x = y"],
+  ["Relationer och funktioner", "Transitiv relation", "xRy ∧ yRz → xRz"],
+  ["Relationer och funktioner", "Ekvivalensrelation", "Reflexiv, symmetrisk och transitiv.\nDelar mängden i ekvivalensklasser"],
+  ["Relationer och funktioner", "Partialordning", "Reflexiv, antisymmetrisk och transitiv.\nRitas som hassediagram"],
+  ["Relationer och funktioner", "Hassediagram:\nvad ritas inte ut?", "Öglor, kanter som följer av\ntransitivitet och pilspetsar"],
+  ["Relationer och funktioner", "Injektiv funktion", "f(x₁) = f(x₂) ⇒ x₁ = x₂"],
+  ["Relationer och funktioner", "Surjektiv funktion", "Varje y i kodomänen antas av f"],
+  ["Relationer och funktioner", "När har f en invers?", "När f är bijektiv"],
+  ["Relationer och funktioner", "(f ∘ g)(x)", "f(g(x)), alltså först g"],
+  ["Relationer och funktioner", "Antal funktioner från A till B\n(|A| = m, |B| = n)", "nᵐ"],
+  ["Relationer och funktioner", "Antal injektioner från A till B\n(|A| = m, |B| = n)", "n! / (n−m)!"],
+  ["Relationer och funktioner", "Antal relationer på en n-mängd", "2^(n²)"],
+
+  // --- Språk och automater ---
+  ["Språk och automater", "Mealy jämfört med Moore", "Mealy: utdata på övergångarna\nMoore: utdata i tillstånden"],
+  ["Språk och automater", "När accepteras en sträng?", "När den leder från starttillståndet\ntill ett accepterande tillstånd"],
+  ["Språk och automater", "L* (kleenestjärna)", "λ + L + L² + ⋯\n(noll eller fler upprepningar)"],
+  ["Språk och automater", "L₁ + L₂ och L₁L₂", "Union respektive sammansättning"],
+  ["Språk och automater", "Kleenes sats", "Ett språk är reguljärt ⟺\ndet känns igen av en ändlig automat"],
+  ["Språk och automater", "Exempel på språk som\ninte är reguljära", "Palindrom, {0ⁿ1ⁿ},\nbalanserade parenteser"],
+  ["Språk och automater", "KMP-automat vid fel tecken", "Gå till det längsta slutet av det lästa\nsom också är en början på söksträngen"],
+];
+
+const card = document.getElementById("card");
+const inner = document.getElementById("inner");
+const frontLabel = document.getElementById("frontLabel");
+const frontText = document.getElementById("frontText");
+const backLabel = document.getElementById("backLabel");
+const backText = document.getElementById("backText");
+const status = document.getElementById("status");
+
+// Blanda leken och gå igenom den i tur och ordning, så att inget kort
+// kommer igen förrän alla har visats. Sedan blandas leken på nytt.
+let order = [];
+let pos = 0;
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function newRound(lastShown) {
+  order = shuffle(CARDS.map((_, i) => i));
+  // Undvik att samma kort visas två gånger i rad över rundgränsen.
+  if (order.length > 1 && order[0] === lastShown) {
+    [order[0], order[1]] = [order[1], order[0]];
+  }
+  pos = 0;
+}
+
+function showNext() {
+  if (pos >= order.length) newRound(order[order.length - 1]);
+  const [chapter, front, back] = CARDS[order[pos]];
+  pos++;
+
+  // Vänd tillbaka till framsidan utan animation, så att baksidan
+  // på nästa kort inte syns under vändningen.
+  inner.classList.add("no-anim");
+  card.classList.remove("flipped");
+  void inner.offsetWidth;          // tvinga omritning innan animationen slås på igen
+  inner.classList.remove("no-anim");
+
+  frontLabel.textContent = chapter;
+  backLabel.textContent = chapter;
+  frontText.textContent = front;
+  backText.textContent = back;
+  status.textContent = `Kort ${pos} av ${order.length} i denna omgång`;
+}
+
+function flip() {
+  card.classList.toggle("flipped");
+}
+
+card.addEventListener("click", flip);
+document.getElementById("next").addEventListener("click", showNext);
+
+// Tangentbord: mellanslag vänder, Enter eller högerpil ger nytt kort.
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "BUTTON") return;   // knappen hanterar sina egna tangenter
+  if (e.key === " ") { e.preventDefault(); flip(); }
+  else if (e.key === "Enter" || e.key === "ArrowRight") { e.preventDefault(); showNext(); }
+});
+
+newRound(-1);
+showNext();
+</script>
+</body>
+</html>
