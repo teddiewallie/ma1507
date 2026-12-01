@@ -101,12 +101,25 @@
   #wrong { background: #c0392b; }
   #next  { background: var(--muted); }
   #restart { display: none; }
+  select {
+    font: inherit;
+    font-size: 0.95rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--muted);
+    background: var(--card);
+    color: var(--text);
+  }
   .status { font-size: 0.85rem; color: var(--muted); }
 </style>
 </head>
 <body>
 
 <h1>Diskret matematik – flashkort</h1>
+
+<label>Kapitel:
+  <select id="chapter"></select>
+</label>
 
 <div class="card" id="card" role="button" tabindex="0" aria-label="Vänd kortet">
   <div class="inner" id="inner">
@@ -263,11 +276,22 @@ const hint = document.getElementById("hint");
 const status = document.getElementById("status");
 const buttons = document.getElementById("buttons");
 const restartBtn = document.getElementById("restart");
+const chapterSelect = document.getElementById("chapter");
+
+// Fyll kapitelmenyn med "Alla" plus kapitlen i den ordning de står i CARDS.
+const chapters = [...new Set(CARDS.map(c => c[0]))];
+for (const name of ["Alla", ...chapters]) {
+  const opt = document.createElement("option");
+  opt.value = name;
+  opt.textContent = name;
+  chapterSelect.appendChild(opt);
+}
 
 // queue: index till kort som ännu inte markerats rätt.
 // round: blandad kopia av kön som gås igenom kort för kort.
 // När omgången är slut blandas det som finns kvar i kön till en ny omgång.
 let queue = [];
+let deckSize = 0;
 let round = [];
 let pos = 0;
 let roundNo = 0;
@@ -313,7 +337,7 @@ function advance() {
   frontText.textContent = front;
   backText.textContent = back;
   status.textContent =
-    `Omgång ${roundNo} · kort ${pos} av ${round.length} · ${queue.length} av ${CARDS.length} kvar i kön`;
+    `Omgång ${roundNo} · kort ${pos} av ${round.length} · ${queue.length} av ${deckSize} kvar i kön`;
 }
 
 function mark(correct) {
@@ -326,7 +350,7 @@ function showDone() {
   done = true;
   current = null;
   frontLabel.textContent = "";
-  frontText.textContent = `Klart! Alla ${CARDS.length} kort markerade som rätt på ${roundNo} omgångar.`;
+  frontText.textContent = `Klart! Alla ${deckSize} kort markerade som rätt på ${roundNo} ${roundNo === 1 ? "omgång" : "omgångar"}.`;
   hint.style.display = "none";
   status.textContent = "";
   buttons.style.display = "none";
@@ -334,7 +358,9 @@ function showDone() {
 }
 
 function restart() {
-  queue = CARDS.map((_, i) => i);
+  const chosen = chapterSelect.value;
+  queue = CARDS.map((_, i) => i).filter(i => chosen === "Alla" || CARDS[i][0] === chosen);
+  deckSize = queue.length;
   round = [];
   pos = 0;
   roundNo = 0;
@@ -355,10 +381,12 @@ document.getElementById("right").addEventListener("click", () => mark(true));
 document.getElementById("wrong").addEventListener("click", () => mark(false));
 document.getElementById("next").addEventListener("click", () => mark(false));
 restartBtn.addEventListener("click", restart);
+chapterSelect.addEventListener("change", () => { restart(); chapterSelect.blur(); });
 
 // Tangentbord: mellanslag vänder, R = rätt, F = fel, högerpil = hoppa över.
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
+  if (e.target.tagName === "SELECT") return;   // låt menyn hantera sina egna tangenter
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); flip(); }
   else if (k === "r") mark(true);
